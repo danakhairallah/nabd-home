@@ -1,5 +1,6 @@
-import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+
+import '../l10n/app_localizations.dart';
 
 class PdfReaderScreen extends StatelessWidget {
   @override
@@ -7,11 +8,10 @@ class PdfReaderScreen extends StatelessWidget {
     return Center(
         child: Semantics(
       header: true,
-      label: tr('pdfreader'),
+      label: AppLocalizations.of(context)!.pdfreader,
       excludeSemantics: false,
       child: Text(
-        tr('pdfreader'),
-        style: const TextStyle(fontSize: 24),
+        AppLocalizations.of(context)!.pdfreader,        style: const TextStyle(fontSize: 24),
       ),
     ));
   }

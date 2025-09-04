@@ -1,7 +1,12 @@
-import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import '../widgets/language_dialog.dart';
+import '../voice_router.dart';
+import '../chat_compilation_loader.dart';
+import '../l10n/app_localizations.dart';
+import '../main.dart';
 import '../utils/announce_service.dart';
 import 'Profile_screen.dart';
+import '../voice_handlers/voice_handler_language.dart';
 
 class SettingScreen extends StatefulWidget {
   @override
@@ -10,51 +15,43 @@ class SettingScreen extends StatefulWidget {
 
 class _SettingScreenState extends State<SettingScreen> {
   late bool isArabic;
+  late VoiceRouter voiceRouter;
+  late ChatCompilationLoader loader;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    isArabic = context.locale.languageCode == 'ar';
-  }
-
-  void _changeLanguageDialog() {
-    showDialog(
-      context: context,
-      builder: (_) => AlertDialog(
-        title: Text('switch_language'.tr()),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              title: const Text('العربية'),
-              onTap: () {
-                context.setLocale(const Locale('ar'));
-                Navigator.pop(context);
-                setState(() {
-                  isArabic = true;
-                });
-                AnnounceService.announceLanguageChange(context, true);
-              },
-            ),
-            ListTile(
-              title: const Text('English'),
-              onTap: () {
-                context.setLocale(const Locale('en'));
-                Navigator.pop(context);
-                setState(() {
-                  isArabic = false;
-                });
-                AnnounceService.announceLanguageChange(context, false);
-              },
-            ),
-          ],
-        ),
-      ),
-    );
+    String lang = Localizations.localeOf(context).languageCode;
+    loader = ChatCompilationLoader(lang);
+    voiceRouter = VoiceRouter(loader);
   }
 
   void _logout() {
     print('Logout');
+  }
+
+  void handleVoiceIntent(Map<String, dynamic> intent) {
+    final id = intent['id'];
+    switch (id) {
+      case 'settings.open_account':
+        Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const ProfilePage()),
+        );
+        break;
+    }
+  }
+
+  Future<void> onVoiceCommand(String userText) async {
+    final output = await voiceRouter.route(userText, currentPage: 'settings');
+    if (output['type'] == 'page' && output['data'] != null) {
+      final intent = output['data'];
+      if (await LanguageVoiceHandler.handle(context, intent)) return;
+
+      handleVoiceIntent(intent);
+    } else if (output['type'] == 'unknown') {
+      print('لم أفهم، أعد الكلام');
+    }
   }
 
   @override
@@ -67,17 +64,17 @@ class _SettingScreenState extends State<SettingScreen> {
             const SizedBox(height: 20),
             Semantics(
               header: true,
-              label: 'setting'.tr(),
+              label: AppLocalizations.of(context)!.setting,
               excludeSemantics: false,
               child: Text(
-                'setting'.tr(),
+                AppLocalizations.of(context)!.setting,
                 style: Theme.of(context).textTheme.titleLarge,
               ),
             ),
             const SizedBox(height: 120),
             _buildSettingsOption(
               icon: Icons.person,
-              text: 'profile'.tr(),
+              text: AppLocalizations.of(context)!.profile,
               onTap: () {
                 Navigator.push(
                   context,
@@ -87,14 +84,12 @@ class _SettingScreenState extends State<SettingScreen> {
             ),
             _buildSettingsOption(
               icon: Icons.language,
-              text: 'switch_language'.tr(),
-              onTap: () {
-                _changeLanguageDialog();
-              },
+              text: AppLocalizations.of(context)!.switch_language,
+              onTap: () => LanguageDialog.show(context), // تم التبديل هنا
             ),
             _buildSettingsOption(
               icon: Icons.logout,
-              text: 'logout'.tr(),
+              text: AppLocalizations.of(context)!.logout,
               onTap: _logout,
             ),
           ],

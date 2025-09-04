@@ -7,36 +7,62 @@ class STTService {
   void Function(String)? _onResultCallback;
   void Function(String)? _onCompletionCallback;
 
+  String _currentLocale = 'ar_SA'; // أضف هذا المتغير الافتراضي
+
   STTService() {
-    _speech.setAvailabilityHandler((bool result) {});
+    _speech.setAvailabilityHandler((bool result) {
+      print("STT Service is available: $result");
+    });
+
     _speech.setRecognitionStartedHandler(() {
       _isListening = true;
       _recognizedText = '';
+      print("STT listening started.");
     });
+
     _speech.setRecognitionResultHandler((String text) {
+      if (!_isListening) {
+        return;
+      }
       _recognizedText = text;
       _onResultCallback?.call(text);
+      print("STT recognized text: $text");
     });
+
     _speech.setRecognitionCompleteHandler((String text) {
       _isListening = false;
       _recognizedText = text;
       _onCompletionCallback?.call(text);
+      print("STT listening complete, final text: $text");
     });
   }
 
+  String get recognizedText => _recognizedText;
+
+  bool get isListening => _isListening;
+
+  // أضف Getter للغة الحالية
+  String get currentLocale => _currentLocale;
+
   Future<void> initialize({
-    required Function(String) onResult,
-    required Function(String) onCompletion,
+    required String locale,
+    required void Function(String) onResult,
+    required void Function(String) onCompletion,
   }) async {
     _onResultCallback = onResult;
     _onCompletionCallback = onCompletion;
-    await _speech.activate('ar_SA');
+    _currentLocale = locale; // حدث اللغة كل مرة
+    await _speech.activate(locale);
   }
 
   Future<void> startListening() async {
     if (!_isListening) {
       _recognizedText = '';
-      await _speech.listen();
+      final bool available = await _speech.listen();
+      if (!available) {
+        print("Failed to start listening. Check permissions or locale.");
+        _isListening = false;
+      }
     }
   }
 

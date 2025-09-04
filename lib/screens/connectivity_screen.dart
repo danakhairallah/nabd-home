@@ -1,5 +1,6 @@
-import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+
+import '../l10n/app_localizations.dart';
 
 class Connectivity extends StatelessWidget {
   @override
@@ -7,10 +8,10 @@ class Connectivity extends StatelessWidget {
     return Center(
         child: Semantics(
             header: true,
-            label: tr('connectivity'),
+            label: AppLocalizations.of(context)!.connectivity,
             excludeSemantics: false,
             child: Text(
-              tr('connectivity'),
+                AppLocalizations.of(context)!.connectivity,
               style: const TextStyle(fontSize: 24),
             )));
   }

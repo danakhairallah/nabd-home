@@ -1,6 +1,8 @@
-import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import '../core/theme/app_theme.dart';
+
+import '../l10n/app_localizations.dart';
+import 'camera_screen.dart';
 
 class HomeScreen extends StatelessWidget {
   @override
@@ -21,9 +23,9 @@ class HomeScreen extends StatelessWidget {
             const SizedBox(height: 80),
             Semantics(
               header: true,
-              label: tr('home'),
+              label: AppLocalizations.of(context)!.home,
               child: Text(
-                tr('home'),
+                AppLocalizations.of(context)!.home,
                 style: const TextStyle(
                   color: AppTheme.textPrimary,
                   fontSize: 18,
@@ -32,7 +34,6 @@ class HomeScreen extends StatelessWidget {
                 textAlign: TextAlign.center,
               ),
             ),
-
             const SizedBox(height: 180),
             const CircleAvatar(
               radius: 110,
@@ -50,14 +51,18 @@ class HomeScreen extends StatelessWidget {
               child: Column(
                 children: [
                   IconButton(
-                    onPressed: () {},
+                    onPressed: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (_) => CameraScreen()),
+                      );
+                    },
                     icon: const Icon(
                       Icons.camera_alt_outlined,
                       color: AppTheme.textSecondary,
                     ),
                     iconSize: 34,
-                  ),
-                  const SizedBox(height: 2),
+                  ),                  const SizedBox(height: 2),
                   const CircleAvatar(
                     radius: 12,
                     backgroundColor: Color(0xFF0A286B),

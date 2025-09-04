@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:easy_localization/easy_localization.dart';
+
+import '../l10n/app_localizations.dart';
 
 class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key});
@@ -19,11 +20,13 @@ class _ProfilePageState extends State<ProfilePage> {
     final result = await showDialog<String>(
       context: context,
       builder: (context) {
+        final localizations = AppLocalizations.of(context)!;
+        String fieldLabel = _getLabel(localizations, fieldKey);
         return AlertDialog(
           backgroundColor:
-              Theme.of(context).colorScheme.surface.withOpacity(0.9),
+          Theme.of(context).colorScheme.surface.withOpacity(0.9),
           title: Text(
-            '${'edit'.tr()} ${fieldKey.tr()}',
+            '${localizations.edit} $fieldLabel',
             style: Theme.of(context).textTheme.titleLarge,
           ),
           content: TextField(
@@ -31,18 +34,18 @@ class _ProfilePageState extends State<ProfilePage> {
             textDirection: Directionality.of(context),
             style: Theme.of(context).textTheme.bodyLarge,
             decoration: InputDecoration(
-              border: OutlineInputBorder(),
-              hintText: tr('new_value', args: [fieldKey.tr()]),
+              border: const OutlineInputBorder(),
+              hintText: localizations.new_value(fieldLabel),
             ),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),
-              child: Text('cancel'.tr()),
+              child: Text(localizations.cancel),
             ),
             ElevatedButton(
               onPressed: () => Navigator.pop(context, controller.text),
-              child: Text('save'.tr()),
+              child: Text(localizations.save),
             ),
           ],
         );
@@ -56,6 +59,7 @@ class _ProfilePageState extends State<ProfilePage> {
 
   @override
   Widget build(BuildContext context) {
+    final localizations = AppLocalizations.of(context)!;
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SafeArea(
@@ -73,9 +77,9 @@ class _ProfilePageState extends State<ProfilePage> {
                   const Spacer(),
                   Semantics(
                     header: true,
-                    label: 'account_info'.tr(),
+                    label: localizations.account_info,
                     child: Text(
-                      'account_info'.tr(),
+                      localizations.account_info,
                       style: Theme.of(context).textTheme.titleLarge,
                     ),
                   ),
@@ -84,14 +88,14 @@ class _ProfilePageState extends State<ProfilePage> {
               ),
               const SizedBox(height: 120),
               _buildInfoField(
-                label: 'name',
+                label: localizations.name,
                 value: userName,
                 onEdit: () =>
                     _editField('name', userName, (val) => userName = val),
               ),
               const SizedBox(height: 30),
               _buildInfoField(
-                label: 'phone',
+                label: localizations.phone,
                 value: phoneNumber,
                 onEdit: () => _editField(
                     'phone', phoneNumber, (val) => phoneNumber = val),
@@ -115,10 +119,10 @@ class _ProfilePageState extends State<ProfilePage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Semantics(
-                label: '${label.tr()}: $value',
+                label: '$label: $value',
                 excludeSemantics: false,
                 child: Text(
-                  label.tr(),
+                  label,
                   style: const TextStyle(fontSize: 15, color: Colors.white),
                 ),
               ),
@@ -137,5 +141,16 @@ class _ProfilePageState extends State<ProfilePage> {
         ),
       ],
     );
+  }
+
+  String _getLabel(AppLocalizations localizations, String fieldKey) {
+    switch (fieldKey) {
+      case 'name':
+        return localizations.name;
+      case 'phone':
+        return localizations.phone;
+      default:
+        return fieldKey;
+    }
   }
 }

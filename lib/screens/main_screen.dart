@@ -1,21 +1,25 @@
 import 'dart:async';
 import 'dart:math';
-import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:sensors_plus/sensors_plus.dart';
 
+import '../chat_compilation_loader.dart';
 import '../core/theme/app_theme.dart';
 import '../cubit/navigation/navigation_cubit.dart';
 import '../cubit/navigation/navigation_state.dart';
-import 'Profile_screen.dart';
+import '../l10n/app_localizations.dart';
+import '../voice_handlers/voice_handler_camera.dart';
+import '../voice_handlers/voice_handler_language.dart';
+import '../voice_handlers/voice_handler_profile.dart';
+import '../voice_router.dart';
 import 'connectivity_screen.dart';
 import 'history_screen.dart';
 import 'home_screen.dart';
 import 'pdfreader_screen.dart';
 import 'setting_screen.dart';
-import '../stt_service.dart';
+import '../voice/stt/stt_service.dart';
 
 class MainScreen extends StatefulWidget {
   @override
@@ -49,32 +53,50 @@ class _MainScreenState extends State<MainScreen> {
 
   int? _lastAnnouncedIndex;
 
+  // VoiceRouter و Loader يجب تهيئتهم حسب اللغة
+  late VoiceRouter _voiceRouter;
+  late ChatCompilationLoader _loader;
+
+  late String _sttLocale;
+  bool _inited = false;
+
   @override
-  void initState() {
-    super.initState();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
 
-    _sttService.initialize(
-      onResult: (text) {
-        print("أمر صوتي مكتشف: $text");
-        setState(() => _lastCommand = text);
-        _startSilenceTimer();
-      },
-      onCompletion: (text) {
-        setState(() {
-          _isListening = false;
-          _lastCommand = text;
-          _listeningDurationSec = _listeningStartTime != null
-              ? DateTime.now().difference(_listeningStartTime!).inSeconds
-              : 0;
-          _micStatusMsg =
-              "⏹️ تم إيقاف المايك بعد $_listeningDurationSec ثانية (انتهاء الجلسة)";
-        });
-        _silenceTimer?.cancel();
-        _handleVoiceCommand(text);
-      },
-    );
+    final lang = Localizations.localeOf(context).languageCode;
+    _sttLocale = lang == 'ar' ? 'ar_SA' : 'en_US';
 
-    _accelSubscription = accelerometerEvents.listen(_handleAccelerometer);
+    _loader = ChatCompilationLoader(lang);
+    _voiceRouter = VoiceRouter(_loader);
+
+    if (!_inited || _sttService.currentLocale != _sttLocale) {
+      _sttService.initialize(
+        locale: _sttLocale,
+        onResult: (text) {
+          print("أمر صوتي مكتشف: $text");
+          setState(() => _lastCommand = text);
+          _startSilenceTimer();
+        },
+        onCompletion: (text) {
+          setState(() {
+            _isListening = false;
+            _lastCommand = text;
+            _listeningDurationSec = _listeningStartTime != null
+                ? DateTime.now().difference(_listeningStartTime!).inSeconds
+                : 0;
+            _micStatusMsg =
+            "⏹️ تم إيقاف المايك بعد $_listeningDurationSec ثانية (انتهاء الجلسة)";
+          });
+          _silenceTimer?.cancel();
+          _handleVoiceCommand(text);
+        },
+      );
+      _inited = true;
+    }
+
+    // accelerometer لازم يتهيأ مرّة واحدة فقط
+    _accelSubscription ??= accelerometerEvents.listen(_handleAccelerometer);
   }
 
   void _handleAccelerometer(AccelerometerEvent event) {
@@ -91,8 +113,6 @@ class _MainScreenState extends State<MainScreen> {
 
   void _startListeningWithTimer() async {
     FocusScope.of(context).unfocus();
-
-    // HapticFeedback.vibrate();
 
     print("🎤 تم تشغيل المايك للاستماع");
     setState(() {
@@ -122,7 +142,7 @@ class _MainScreenState extends State<MainScreen> {
           ? DateTime.now().difference(_listeningStartTime!).inSeconds
           : 0;
       _micStatusMsg =
-          "⏹️ تم إيقاف المايك بعد $_listeningDurationSec ثانية بسبب الصمت";
+      "⏹️ تم إيقاف المايك بعد $_listeningDurationSec ثانية بسبب الصمت";
     });
   }
 
@@ -134,55 +154,72 @@ class _MainScreenState extends State<MainScreen> {
     super.dispose();
   }
 
-  void _handleVoiceCommand(String text) {
-    print("جارٍ تحليل الأمر الصوتي: $text");
+  void _handleVoiceCommand(String text) async {
+    print("[🟢] استُدعيت _handleVoiceCommand بالنص: $text"); // أول السطر
 
-    final textLower = text.toLowerCase().trim();
-    final profileCommands = [
-      "الملف الشخصي",
-      "الحساب",
-      "بروفايل",
-      "profile",
-      "account",
-      "أدخل على الحساب",
-      "افتح حسابي"
-    ];
+    final navCubit = context.read<NavigationCubit>();
+    final currentPage = _pageFileNameFromIndex(navCubit.state.index);
 
-    for (final key in profileCommands) {
-      if (textLower.contains(key)) {
-        Navigator.push(
-          context,
-          MaterialPageRoute(builder: (_) => ProfilePage()),
-        );
-        Future.delayed(const Duration(milliseconds: 500), () {
-          _announcePage("تم فتح الملف الشخصي");
-        });
-        return;
+    print("[🟢] الصفحة الحالية حسب NavCubit: $currentPage, index: ${navCubit.state.index}");
+
+    var result = await _voiceRouter.route(
+      text,
+      currentPage: currentPage,
+    );
+
+    print("[🟢] نتيجة VoiceRouter: $result");
+
+    if (result['type'] == 'base') {
+      var tabValue = result['tab'];
+      print("[🟢] نوع الأمر: base, قيمة التاب المطلوبة: $tabValue");
+      if (int.tryParse(tabValue) != null) {
+        print("[🟢] سيتم الانتقال إلى التاب index = $tabValue مع popUntil");
+        Navigator.of(context).popUntil((route) => route.isFirst);
+        navCubit.changePage(int.parse(tabValue));
+      } else {
+        print("[🟢] tabValue ليس رقم!");
       }
     }
+    // ======== التعديل هنا ========
+    else if (result['type'] == 'page' && result['data'] != null) {
+      final intent = result['data'];
+      final String targetPage = result['page'] ?? currentPage;
+      int targetIndex = _pageIndexFromFileName(targetPage);
 
-    final commands = {
-      0: ["الرئيسية", "home", "الصفحة الرئيسية"],
-      1: ["القارئ", "reader", "pdf", "قراءة", "بي دي اف"],
-      2: ["السجل", "history", "هيستوري", "سجل"],
-      3: ["الاتصال", "connectivity", "كونكت", "كونكتيفيتي", "الاتصالات"],
-      4: ["الإعدادات", "settings", "ستنجز", "setting", "اعدادات"],
-    };
+      if (navCubit.state.index != targetIndex) {
+        print("[🟢] نحتاج للانتقال للصفحة: $targetPage (index $targetIndex)");
+        // الانتقال أولاً للصفحة المطلوبة
+        navCubit.changePage(targetIndex);
 
-    for (final entry in commands.entries) {
-      for (final key in entry.value) {
-        if (textLower.contains(key)) {
-          context.read<NavigationCubit>().changePage(entry.key);
-          Future.delayed(const Duration(milliseconds: 200), () {
-            String pageTitle = _getPageTitle(entry.key);
-            _announcePage("أنت الآن في صفحة $pageTitle");
-          });
-          return;
-        }
+        // ثم نفذ الـ intent هناك بعد التأكد أن الصفحة تغيّرت (أمان أكثر)
+        Future.delayed(const Duration(milliseconds: 300), () {
+          _executeIntent(context, intent, text);
+        });
+      } else {
+        // الصفحة الحالية = المطلوبة، نفذ الأمر فورًا
+        _executeIntent(context, intent, text);
       }
+    } else {
+      print("[🟢] الأمر غير معروف، سيتم إعلان لم أفهم الأمر");
+      _announcePage("لم أفهم الأمر");
     }
   }
 
+// دالة جديدة تنفذ intent (فصل المنطق)
+  void _executeIntent(BuildContext context, Map<String, dynamic> intent, String originalText) async {
+    if (await CameraVoiceHandler.handle(context, intent, originalText: originalText)) {
+      print("[🟢] CameraVoiceHandler نفذ الأمر!");
+      return;
+    }
+    if (await ProfileVoiceHandler.handle(context, intent, originalText: originalText)) {
+      print("[🟢] ProfileVoiceHandler نفذ الأمر!");
+      return;
+    }
+    if (await LanguageVoiceHandler.handle(context, intent, originalText: originalText)) return;
+
+    print("[🟢] لم يتعرف على أي Handler للintent الحالي");
+    _announcePage("لم أفهم الأمر");
+  }
   Future<void> _announcePage(String pageName) async {
     Semantics(
       child: Text(pageName),
@@ -210,7 +247,7 @@ class _MainScreenState extends State<MainScreen> {
               if (_lastAnnouncedIndex != state.index) {
                 _lastAnnouncedIndex = state.index;
                 Future.delayed(const Duration(milliseconds: 200), () {
-                  String pageTitle = _getPageTitle(state.index);
+                  String pageTitle = _pageFileNameFromIndex(state.index);
                   _announcePage(pageTitle);
                 });
               }
@@ -313,11 +350,11 @@ class _MainScreenState extends State<MainScreen> {
       BuildContext context, IconData icon, int index, int selectedIndex) {
     final isSelected = index == selectedIndex;
     final labels = [
-      tr('home'),
-      tr('pdfreader'),
-      tr('history'),
-      tr('connectivity'),
-      tr('setting'),
+      AppLocalizations.of(context)!.home,
+      AppLocalizations.of(context)!.pdfreader,
+      AppLocalizations.of(context)!.history,
+      AppLocalizations.of(context)!.connectivity,
+      AppLocalizations.of(context)!.setting,
     ];
     return Semantics(
       button: true,
@@ -340,20 +377,36 @@ class _MainScreenState extends State<MainScreen> {
     );
   }
 }
-
-String _getPageTitle(int index) {
+String _pageFileNameFromIndex(int index) {
   switch (index) {
     case 0:
-      return "الرئيسية";
+      return "home";
     case 1:
-      return "القارئ";
+      return "reader";
     case 2:
-      return "السجل";
+      return "history";
     case 3:
-      return "الاتصال";
+      return "connectivity";
     case 4:
-      return "الإعدادات";
+      return "settings";
     default:
-      return "";
+      return "home";
+  }
+}
+
+int _pageIndexFromFileName(String page) {
+  switch (page) {
+    case "home":
+      return 0;
+    case "reader":
+      return 1;
+    case "history":
+      return 2;
+    case "connectivity":
+      return 3;
+    case "settings":
+      return 4;
+    default:
+      return 0;
   }
 }

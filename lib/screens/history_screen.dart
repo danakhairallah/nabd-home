@@ -1,5 +1,6 @@
-import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+
+import '../l10n/app_localizations.dart';
 
 class HistoryScreen extends StatelessWidget {
   @override
@@ -7,11 +8,10 @@ class HistoryScreen extends StatelessWidget {
     return Center(
         child: Semantics(
             header: true,
-            label: tr('history'),
+            label: AppLocalizations.of(context)!.history,
             excludeSemantics: false,
             child: Text(
-              tr('history'),
-              style: const TextStyle(fontSize: 24),
+                AppLocalizations.of(context)!.history,              style: const TextStyle(fontSize: 24),
             )));
   }
 }
